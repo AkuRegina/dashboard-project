@@ -1,13 +1,23 @@
 
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'login_page.dart';
+import 'api_service.dart';
 
 void main() {
   runApp(const DeviationApp());
 }
 
-class DeviationApp extends StatelessWidget {
+class DeviationApp extends StatefulWidget {
   const DeviationApp({super.key});
+
+  @override
+  State<DeviationApp> createState() => _DeviationAppState();
+}
+
+class _DeviationAppState extends State<DeviationApp> {
+  String? authToken;
+  Map<String, dynamic>? currentUser;
 
   @override
   Widget build(BuildContext context) {
@@ -21,13 +31,32 @@ class DeviationApp extends StatelessWidget {
         ),
         scaffoldBackgroundColor: const Color(0xFFF5F7F6),
       ),
-      home: const DashboardPage(),
+      home: authToken == null
+          ? LoginPage(
+              onLoginSuccess: (token, user) {
+                setState(() {
+                  authToken = token;
+                  currentUser = user;
+                });
+              },
+            )
+          : DashboardPage(
+              token: authToken!,
+              user: currentUser!,
+            ),
     );
   }
 }
 
 class DashboardPage extends StatefulWidget {
-  const DashboardPage({super.key});
+  final String token;
+  final Map<String, dynamic> user;
+
+  const DashboardPage({
+    super.key,
+    required this.token,
+    required this.user,
+  });
 
   @override
   State<DashboardPage> createState() => _DashboardPageState();
@@ -35,6 +64,41 @@ class DashboardPage extends StatefulWidget {
 
 class _DashboardPageState extends State<DashboardPage> {
   int selectedIndex = 0;
+
+  late final ApiService apiService;
+
+  late Future<Map<String, dynamic>> summaryFuture;
+
+  late Future<List<dynamic>> typeFuture;
+
+  late Future<List<dynamic>> statusFuture;
+
+  late Future<List<dynamic>> severityFuture;
+
+  late Future<List<dynamic>> overTimeFuture;
+
+  @override
+  void initState() {
+    super.initState();
+
+    // Create API service using the login token
+    apiService = ApiService()..token = widget.token;
+
+    // Request dashboard summary from Flask
+    summaryFuture = apiService.getDashboardSummary();
+
+    // Request deviations by type from Flask
+    typeFuture = apiService.getDeviationsByType();
+
+    // Request deviations by status from Flask
+    statusFuture = apiService.getDeviationsByStatus();
+
+    // Request deviations by severity from Flask
+    severityFuture = apiService.getDeviationsBySeverity();
+
+    // Request deviations over time from Flask
+    overTimeFuture = apiService.getDeviationsOverTime();
+  }
 
   final List<String> menuItems = [
     'Dashboard',
@@ -168,7 +232,7 @@ class _DashboardPageState extends State<DashboardPage> {
                         color: Color(0xFF14532D),
                       ),
                       const SizedBox(width: 10),
-                      const Text('Administrator'),
+                      Text('${widget.user['f_name']} ${widget.user['l_name']}',),
                     ],
                   ),
                 ),
@@ -197,87 +261,177 @@ class _DashboardPageState extends State<DashboardPage> {
 
   // DASHBOARD CONTENT
   Widget buildDashboard() {
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Overview',
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
+    return FutureBuilder<Map<String, dynamic>>(
+      future: summaryFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(
+            child: CircularProgressIndicator(
+              color: Color(0xFF16805A),
             ),
-          ),
+          );
+        }
 
-          const SizedBox(height: 8),
-
-          const Text(
-            'Monitor and manage project deviations.',
-            style: TextStyle(
-              color: Colors.grey,
-              fontSize: 14,
+        if (snapshot.hasError) {
+          return Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(
+                  Icons.error_outline,
+                  color: Colors.red,
+                  size: 40,
+                ),
+                const SizedBox(height: 12),
+                const Text('Failed to load dashboard data'),
+                const SizedBox(height: 8),
+                Text(
+                  '${snapshot.error}',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  onPressed: () {
+                    setState(() {
+                      summaryFuture = apiService.getDashboardSummary();
+                    });
+                  },
+                  child: const Text('Retry'),
+                ),
+              ],
             ),
-          ),
+          );
+        }
 
-          const SizedBox(height: 25),
+        final data = snapshot.data!;
 
-          // KPI CARDS
-          Wrap(
-            spacing: 20,
-            runSpacing: 20,
-            children: [
-              buildKpiCard(
-                'Total Deviations',
-                '30',
-                Icons.assignment_outlined,
-                const Color(0xFF16805A),
-              ),
-              buildKpiCard(
-                'Open',
-                '8',
-                Icons.pending_actions,
-                Colors.orange,
-              ),
-              buildKpiCard(
-                'In Progress',
-                '8',
-                Icons.sync,
-                Colors.blue,
-              ),
-              buildKpiCard(
-                'Closed',
-                '14',
-                Icons.check_circle_outline,
-                Colors.green,
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 30),
-
-          // ANALYTICS CHARTS
-          Row(
+        return SingleChildScrollView(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: buildChartCard(
-                  'Deviations by Type',
-                  buildTypeChart(),
+              const Text(
+                'Overview',
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
-              const SizedBox(width: 20),
-              Expanded(
-                child: buildChartCard(
-                  'Deviations by Status',
-                  buildStatusChart(),
+
+              const SizedBox(height: 8),
+
+              const Text(
+                'Monitor and manage project deviations.',
+                style: TextStyle(
+                  color: Colors.grey,
+                  fontSize: 14,
                 ),
+              ),
+
+              const SizedBox(height: 25),
+
+              // KPI CARDS
+              Wrap(
+                spacing: 20,
+                runSpacing: 20,
+                children: [
+                  buildKpiCard(
+                    'Total Deviations',
+                    '${data['total_deviations']}',
+                    Icons.assignment_outlined,
+                    const Color(0xFF16805A),
+                  ),
+                  buildKpiCard(
+                    'Open',
+                    '${data['open']}',
+                    Icons.pending_actions,
+                    Colors.orange,
+                  ),
+                  buildKpiCard(
+                    'In Progress',
+                    '${data['in_progress']}',
+                    Icons.sync,
+                    Colors.blue,
+                  ),
+                  buildKpiCard(
+                    'Closed',
+                    '${data['closed']}',
+                    Icons.check_circle_outline,
+                    Colors.green,
+                  ),
+                  buildKpiCard(
+                    'Overdue',
+                    '${data['overdue']}',
+                    Icons.warning_amber_outlined,
+                    Colors.red,
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 30),
+
+              // ANALYTICS CHARTS
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  if (constraints.maxWidth < 900) {
+                    // Narrow window: stack charts vertically
+                    return Column(
+                      children: [
+                        buildChartCard(
+                          'Deviations by Type',
+                          buildTypeChart(),
+                        ),
+                        const SizedBox(height: 20),
+                        buildChartCard(
+                          'Deviations by Status',
+                          buildStatusChart(),
+                        ),
+                      ],
+                    );
+                  }
+
+                  // Wide window: display charts side by side
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: buildChartCard(
+                          'Deviations by Type',
+                          buildTypeChart(),
+                        ),
+                      ),
+                      const SizedBox(width: 20),
+                      Expanded(
+                        child: buildChartCard(
+                          'Deviations by Status',
+                          buildStatusChart(),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+
+              // NEW severity chart
+              const SizedBox(height: 20),
+
+              buildChartCard(
+                'Deviations by Severity',
+                buildSeverityChart(),
+              ),
+
+              const SizedBox(height: 20),
+
+              buildChartCard(
+                'Deviations over Time',
+                buildOverTimeChart(),
               ),
             ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
+
 
   // REUSABLE KPI CARD
   Widget buildKpiCard(
@@ -327,133 +481,397 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
   
-Widget buildChartCard(String title, Widget chart) {
-  return Container(
-    height: 350,
-    padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const SizedBox(height: 25),
-        Expanded(child: chart),
-      ],
-    ),
-  );
-}
-
-Widget buildTypeChart() {
-  final values = [7.0, 6.0, 6.0, 6.0, 5.0];
-
-  return BarChart(
-    BarChartData(
-      maxY: 8,
-      barGroups: List.generate(values.length, (index) {
-        return BarChartGroupData(
-          x: index,
-          barRods: [
-            BarChartRodData(
-              toY: values[index],
-              color: const Color(0xFF16805A),
-              width: 24,
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ],
-        );
-      }),
-      titlesData: FlTitlesData(
-        topTitles: const AxisTitles(
-          sideTitles: SideTitles(showTitles: false),
-        ),
-        rightTitles: const AxisTitles(
-          sideTitles: SideTitles(showTitles: false),
-        ),
-        bottomTitles: AxisTitles(
-          sideTitles: SideTitles(
-            showTitles: true,
-            getTitlesWidget: (value, meta) {
-              const labels = [
-                'Safety',
-                'Install.',
-                'Quality',
-                'Material',
-                'Other',
-              ];
-
-              final index = value.toInt();
-
-              if (index < 0 || index >= labels.length) {
-                return const SizedBox();
-              }
-
-              return SideTitleWidget(
-                meta: meta,
-                child: Text(
-                  labels[index],
-                  style: const TextStyle(fontSize: 10),
-                ),
-              );
-            },
-          ),
-        ),
+  Widget buildChartCard(String title, Widget chart) {
+    return Container(
+      height: 350,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
       ),
-      borderData: FlBorderData(show: false),
-      gridData: const FlGridData(show: false),
-    ),
-  );
-}
-
-  Widget buildStatusChart() {
-    return PieChart(
-      PieChartData(
-        centerSpaceRadius: 45,
-        sectionsSpace: 4,
-        sections: [
-          PieChartSectionData(
-            value: 8,
-            title: 'Open\n8',
-            color: Colors.orange,
-            radius: 65,
-            titleStyle: const TextStyle(
-              color: Colors.white,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 18,
               fontWeight: FontWeight.bold,
-              fontSize: 12,
             ),
           ),
-          PieChartSectionData(
-            value: 8,
-            title: 'In Progress\n8',
-            color: Colors.blue,
+          const SizedBox(height: 25),
+          Expanded(child: chart),
+        ],
+      ),
+    );
+  }
+
+
+  Widget buildTypeChart() {
+    return FutureBuilder<List<dynamic>>(
+      future: typeFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(
+            child: CircularProgressIndicator(
+              color: Color(0xFF16805A),
+            ),
+          );
+        }
+
+        if (snapshot.hasError) {
+          return Center(
+            child: Text(
+              'Failed to load chart: ${snapshot.error}',
+              textAlign: TextAlign.center,
+            ),
+          );
+        }
+
+        final data = snapshot.data ?? [];
+
+        if (data.isEmpty) {
+          return const Center(
+            child: Text('No deviation data available'),
+          );
+        }
+
+        final values = data
+            .map((item) => (item['count'] as num).toDouble())
+            .toList();
+
+        final maxValue = values.reduce(
+          (a, b) => a > b ? a : b,
+        );
+
+        return BarChart(
+          BarChartData(
+            maxY: maxValue + 2,
+            barGroups: List.generate(data.length, (index) {
+              return BarChartGroupData(
+                x: index,
+                barRods: [
+                  BarChartRodData(
+                    toY: values[index],
+                    color: const Color(0xFF16805A),
+                    width: 24,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ],
+              );
+            }),
+            titlesData: FlTitlesData(
+              topTitles: const AxisTitles(
+                sideTitles: SideTitles(showTitles: false),
+              ),
+              rightTitles: const AxisTitles(
+                sideTitles: SideTitles(showTitles: false),
+              ),
+              bottomTitles: AxisTitles(
+                sideTitles: SideTitles(
+                  showTitles: true,
+                  getTitlesWidget: (value, meta) {
+                    final index = value.toInt();
+
+                    if (index < 0 || index >= data.length) {
+                      return const SizedBox();
+                    }
+
+                    final label = data[index]['type'].toString();
+
+                    const shortLabels = {
+                      'Installation Issue': 'Install.',
+                      'Material Issue': 'Material',
+                      'Safety Concern': 'Safety',
+                    };
+
+                    return SideTitleWidget(
+                      meta: meta,
+                      child: Text(
+                        shortLabels[label] ?? label,
+                        style: const TextStyle(fontSize: 10),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+            borderData: FlBorderData(show: false),
+            gridData: const FlGridData(show: false),
+          ),
+        );
+      },
+    );
+  }
+
+
+  
+  Widget buildStatusChart() {
+    return FutureBuilder<List<dynamic>>(
+      future: statusFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(
+            child: CircularProgressIndicator(
+              color: Color(0xFF16805A),
+            ),
+          );
+        }
+
+        if (snapshot.hasError) {
+          return Center(
+            child: Text(
+              'Failed to load chart: ${snapshot.error}',
+              textAlign: TextAlign.center,
+            ),
+          );
+        }
+
+        final data = snapshot.data ?? [];
+
+        if (data.isEmpty) {
+          return const Center(
+            child: Text('No status data available'),
+          );
+        }
+
+        final sections = data.map((item) {
+          final status = item['status'].toString();
+          final count = (item['count'] as num).toDouble();
+
+          Color color;
+
+          switch (status) {
+            case 'Open':
+              color = Colors.orange;
+              break;
+            case 'In Progress':
+              color = Colors.blue;
+              break;
+            case 'Closed':
+              color = Colors.green;
+              break;
+            default:
+              color = Colors.grey;
+          }
+
+          return PieChartSectionData(
+            value: count,
+            color: color,
+            title: '$status\n${count.toInt()}',
             radius: 65,
             titleStyle: const TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.bold,
               fontSize: 11,
             ),
+          );
+        }).toList();
+
+        return PieChart(
+          PieChartData(
+            sections: sections,
+            centerSpaceRadius: 35,
+            sectionsSpace: 3,
           ),
-          PieChartSectionData(
-            value: 14,
-            title: 'Closed\n14',
-            color: Colors.green,
-            radius: 65,
-            titleStyle: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-              fontSize: 12,
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
+
+
+  Widget buildSeverityChart() {
+    return FutureBuilder<List<dynamic>>(
+      future: severityFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(
+            child: CircularProgressIndicator(
+              color: Color(0xFF16805A),
+            ),
+          );
+        }
+
+        if (snapshot.hasError) {
+          return Center(
+            child: Text(
+              'Failed to load chart: ${snapshot.error}',
+              textAlign: TextAlign.center,
+            ),
+          );
+        }
+
+        final data = snapshot.data ?? [];
+
+        if (data.isEmpty) {
+          return const Center(
+            child: Text('No severity data available'),
+          );
+        }
+
+        final values = data
+            .map((item) => (item['count'] as num).toDouble())
+            .toList();
+
+        final maxValue = values.reduce(
+          (a, b) => a > b ? a : b,
+        );
+
+        return BarChart(
+          BarChartData(
+            maxY: maxValue + 2,
+            barGroups: List.generate(data.length, (index) {
+              return BarChartGroupData(
+                x: index,
+                barRods: [
+                  BarChartRodData(
+                    toY: values[index],
+                    color: const Color(0xFF16805A),
+                    width: 30,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ],
+              );
+            }),
+            titlesData: FlTitlesData(
+              topTitles: const AxisTitles(
+                sideTitles: SideTitles(showTitles: false),
+              ),
+              rightTitles: const AxisTitles(
+                sideTitles: SideTitles(showTitles: false),
+              ),
+              bottomTitles: AxisTitles(
+                sideTitles: SideTitles(
+                  showTitles: true,
+                  getTitlesWidget: (value, meta) {
+                    final index = value.toInt();
+
+                    if (index < 0 || index >= data.length) {
+                      return const SizedBox();
+                    }
+
+                    return SideTitleWidget(
+                      meta: meta,
+                      child: Text(
+                        data[index]['severity'].toString(),
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+            borderData: FlBorderData(show: false),
+            gridData: const FlGridData(show: false),
+          ),
+        );
+      },
+    );
+  }
+
+
+  Widget buildOverTimeChart() {
+    return FutureBuilder<List<dynamic>>(
+      future: overTimeFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(
+            child: CircularProgressIndicator(
+              color: Color(0xFF16805A),
+            ),
+          );
+        }
+
+        if (snapshot.hasError) {
+          return Center(
+            child: Text(
+              'Failed to load chart: ${snapshot.error}',
+              textAlign: TextAlign.center,
+            ),
+          );
+        }
+
+        final data = snapshot.data ?? [];
+
+        if (data.isEmpty) {
+          return const Center(
+            child: Text('No time-series data available'),
+          );
+        }
+
+        final spots = data.asMap().entries.map((entry) {
+          final count = (entry.value['count'] as num).toDouble();
+
+          return FlSpot(
+            entry.key.toDouble(),
+            count,
+          );
+        }).toList();
+
+        final maxValue = spots
+            .map((spot) => spot.y)
+            .reduce((a, b) => a > b ? a : b);
+
+        return LineChart(
+          LineChartData(
+            minY: 0,
+            maxY: maxValue + 2,
+            lineBarsData: [
+              LineChartBarData(
+                spots: spots,
+                isCurved: true,
+                color: const Color(0xFF16805A),
+                barWidth: 3,
+                dotData: const FlDotData(show: true),
+                belowBarData: BarAreaData(
+                  show: true,
+                  color: const Color(0xFF16805A).withValues(alpha: 0.1),
+                ),
+              ),
+            ],
+            titlesData: FlTitlesData(
+              topTitles: const AxisTitles(
+                sideTitles: SideTitles(showTitles: false),
+              ),
+              rightTitles: const AxisTitles(
+                sideTitles: SideTitles(showTitles: false),
+              ),
+              bottomTitles: AxisTitles(
+                sideTitles: SideTitles(
+                  showTitles: true,
+                  interval: data.length > 6
+                      ? (data.length / 5).ceilToDouble()
+                      : 1,
+                  getTitlesWidget: (value, meta) {
+                    final index = value.toInt();
+
+                    if (index < 0 || index >= data.length) {
+                      return const SizedBox();
+                    }
+
+                    final date = data[index]['date'].toString();
+                    final shortDate = date.length >= 10
+                        ? date.substring(5, 10)
+                        : date;
+
+                    return SideTitleWidget(
+                      meta: meta,
+                      child: Text(
+                        shortDate,
+                        style: const TextStyle(fontSize: 9),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+            borderData: FlBorderData(show: false),
+            gridData: const FlGridData(show: true),
+          ),
+        );
+      },
+    );
+  }
+
+
 }
