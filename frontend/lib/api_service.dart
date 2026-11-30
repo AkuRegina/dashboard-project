@@ -153,5 +153,463 @@ class ApiService {
     }
   }
 
+  
+  // Get deviations list
+  Future<Map<String, dynamic>> getDeviations({
+    int page = 1,
+    int pageSize = 20,
+    String? search,
+    String? status,
+    String? ship,
+    int? concernTypeId,
+    int? severityId,
+    bool? overdue,
+  }) async {
+    if (token == null) {
+      throw Exception('Please log in first.');
+    }
+
+    final queryParameters = <String, String>{
+      'page': page.toString(),
+      'page_size': pageSize.toString(),
+    };
+
+    if (search != null && search.isNotEmpty) {
+      queryParameters['search'] = search;
+    }
+
+    if (status != null) {
+      queryParameters['status'] = status;
+    }
+
+    if (ship != null) {
+      queryParameters['ship'] = ship;
+    }
+
+    if (concernTypeId != null) {
+      queryParameters['concern_type_id'] =
+          concernTypeId.toString();
+    }
+
+    if (severityId != null) {
+      queryParameters['severity_id'] =
+          severityId.toString();
+    }
+
+    if (overdue != null) {
+      queryParameters['overdue'] = overdue.toString();
+    }
+
+    final uri = Uri.parse('$baseUrl/api/deviations')
+        .replace(queryParameters: queryParameters);
+
+    final response = await http.get(
+      uri,
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+    );
+
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    } else {
+      throw Exception(
+        'Failed to load deviations: ${response.statusCode} '
+        '${response.body}',
+      );
+    }
+  }
+
+  // Get details of one deviation
+  Future<Map<String, dynamic>> getDeviationDetails(
+    int deviationId,
+  ) async {
+    if (token == null) {
+      throw Exception('Please log in first.');
+    }
+
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/deviations/$deviationId'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+    );
+
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    } else {
+      throw Exception(
+        'Failed to load deviation details: ${response.statusCode}',
+      );
+    }
+  }
+
+
+  // Update deviation status or assigned user
+  Future<Map<String, dynamic>> updateDeviation(
+    int deviationId, {
+    String? status,
+    int? assignedTo,
+  }) async {
+    if (token == null) {
+      throw Exception('Please log in first.');
+    }
+
+    final body = <String, dynamic>{};
+
+    if (status != null) {
+      body['status'] = status;
+    }
+
+    if (assignedTo != null) {
+      body['assigned_to'] = assignedTo;
+    }
+
+    final response = await http.patch(
+      Uri.parse('$baseUrl/api/deviations/$deviationId'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode(body),
+    );
+
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    } else {
+      throw Exception(
+        'Failed to update deviation: ${response.statusCode} '
+        '${response.body}',
+      );
+    }
+  }
+
+  // Get users for the assignment dropdown
+  Future<List<dynamic>> getAssignmentUsers() async {
+    if (token == null) {
+      throw Exception('Please log in first.');
+    }
+
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/users'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+    );
+
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body) as List<dynamic>;
+    } else {
+      throw Exception(
+        'Failed to load assignment users: ${response.statusCode} '
+        '${response.body}',
+      );
+    }
+  }
+
+
+  // Get total overdue deviations
+  Future<int> getOverdueCount() async {
+    if (token == null) {
+      throw Exception('Please log in first.');
+    }
+
+    final response = await http.get(
+      Uri.parse('$baseUrl/analytics/overdue'),
+      headers: {
+        'Authorization': 'Bearer $token',
+      },
+    );
+
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body)
+          as Map<String, dynamic>;
+      return data['overdue'] as int;
+    }
+
+    throw Exception(
+      'Failed to load overdue count: ${response.statusCode}',
+    );
+  }
+
+  // Get deviations grouped by type and status
+  Future<List<dynamic>> getDeviationsByTypeAndStatus() async {
+    if (token == null) {
+      throw Exception('Please log in first.');
+    }
+
+    final response = await http.get(
+      Uri.parse('$baseUrl/analytics/by-type-and-status'),
+      headers: {
+        'Authorization': 'Bearer $token',
+      },
+    );
+
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body) as List<dynamic>;
+    }
+
+    throw Exception(
+      'Failed to load type and status analytics: '
+      '${response.statusCode}',
+    );
+  }
+
+  // Get deviations grouped by assigned user
+  Future<List<dynamic>> getDeviationsByAssignee() async {
+    if (token == null) {
+      throw Exception('Please log in first.');
+    }
+
+    final response = await http.get(
+      Uri.parse('$baseUrl/analytics/by-assignee'),
+      headers: {
+        'Authorization': 'Bearer $token',
+      },
+    );
+
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body) as List<dynamic>;
+    }
+
+    throw Exception(
+      'Failed to load assignee analytics: ${response.statusCode}',
+    );
+  }
+
+
+  // Get current logged-in user
+  Future<Map<String, dynamic>> getCurrentUser() async {
+    if (token == null) {
+      throw Exception('Please log in first.');
+    }
+
+    final response = await http.get(
+      Uri.parse('$baseUrl/auth/me'),
+      headers: {
+        'Authorization': 'Bearer $token',
+      },
+    );
+
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body)
+          as Map<String, dynamic>;
+      return data['user'] as Map<String, dynamic>;
+    }
+
+    throw Exception(
+      'Failed to load user information: ${response.statusCode}',
+    );
+  }
+
+  // Change password
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    if (token == null) {
+      throw Exception('Please log in first.');
+    }
+
+    final response = await http.post(
+      Uri.parse('$baseUrl/auth/change-password'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({
+        'current_password': currentPassword,
+        'new_password': newPassword,
+      }),
+    );
+
+    if (response.statusCode == 200) {
+      return;
+    }
+
+    throw Exception(
+      'Failed to change password: ${response.statusCode} '
+      '${response.body}',
+    );
+  }
+
+  // Logout
+  Future<void> logout() async {
+    if (token == null) {
+      return;
+    }
+
+    final response = await http.post(
+      Uri.parse('$baseUrl/auth/logout'),
+      headers: {
+        'Authorization': 'Bearer $token',
+      },
+    );
+
+    if (response.statusCode == 204) {
+      token = null;
+      return;
+    }
+
+    throw Exception(
+      'Logout failed: ${response.statusCode}',
+    );
+  }
+
+
+  // Get all users (Admin only)
+  Future<List<dynamic>> getAdminUsers() async {
+    if (token == null) {
+      throw Exception('Please log in first.');
+    }
+
+    final response = await http.get(
+      Uri.parse('$baseUrl/admin/users'),
+      headers: {
+        'Authorization': 'Bearer $token',
+      },
+    );
+
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body)
+          as Map<String, dynamic>;
+      return data['users'] as List<dynamic>;
+    }
+
+    throw Exception(
+      'Failed to load users: ${response.statusCode} '
+      '${response.body}',
+    );
+  }
+
+  // Create a new user (Admin only)
+  Future<Map<String, dynamic>> createUser({
+    required String firstName,
+    required String lastName,
+    required String email,
+    required String password,
+    required String role,
+  }) async {
+    if (token == null) {
+      throw Exception('Please log in first.');
+    }
+
+    final response = await http.post(
+      Uri.parse('$baseUrl/admin/users'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({
+        'f_name': firstName,
+        'l_name': lastName,
+        'email': email,
+        'password': password,
+        'role': role,
+      }),
+    );
+
+    if (response.statusCode == 201) {
+      final data = jsonDecode(response.body)
+          as Map<String, dynamic>;
+      return data['user'] as Map<String, dynamic>;
+    }
+
+    throw Exception(
+      'Failed to create user: ${response.statusCode} '
+      '${response.body}',
+    );
+  }
+
+  // Update an existing user (Admin only)
+  Future<Map<String, dynamic>> updateUser({
+    required int userId,
+    String? firstName,
+    String? lastName,
+    String? email,
+    String? role,
+    bool? isActive,
+  }) async {
+    if (token == null) {
+      throw Exception('Please log in first.');
+    }
+
+    final body = <String, dynamic>{};
+
+    if (firstName != null) {
+      body['f_name'] = firstName;
+    }
+
+    if (lastName != null) {
+      body['l_name'] = lastName;
+    }
+
+    if (email != null) {
+      body['email'] = email;
+    }
+
+    if (role != null) {
+      body['role'] = role;
+    }
+
+    if (isActive != null) {
+      body['is_active'] = isActive;
+    }
+
+    if (body.isEmpty) {
+      throw Exception('Provide at least one field to update.');
+    }
+
+    final response = await http.patch(
+      Uri.parse('$baseUrl/admin/users/$userId'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode(body),
+    );
+
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body)
+          as Map<String, dynamic>;
+      return data['user'] as Map<String, dynamic>;
+    }
+
+    throw Exception(
+      'Failed to update user: ${response.statusCode} '
+      '${response.body}',
+    );
+  }
+
+
+  Future<void> resetUserPassword({
+    required int userId,
+    required String newPassword,
+  }) async {
+    if (token == null) {
+      throw Exception('You are not logged in.');
+    }
+
+    final response = await http.post(
+      Uri.parse('$baseUrl/admin/users/$userId/reset-password'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'password': newPassword,
+      }),
+    );
+
+    if (response.statusCode == 200) {
+      return;
+    }
+
+    final data = jsonDecode(response.body);
+    throw Exception(data['description'] ?? data['message'] ?? 'Failed to reset password.');
+  }
 
 }

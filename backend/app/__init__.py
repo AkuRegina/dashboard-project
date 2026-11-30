@@ -37,10 +37,12 @@ def create_app(config=None):
     from .auth import auth
     from .admin import admin, create_admin
     from .analytics import analytics
+    from .deviations import api as deviations_bp 
 
     app.register_blueprint(auth)
     app.register_blueprint(admin)
     app.register_blueprint(analytics)
+    app.register_blueprint(deviations_bp)
     app.cli.add_command(create_admin)
 
     @app.errorhandler(HTTPException)

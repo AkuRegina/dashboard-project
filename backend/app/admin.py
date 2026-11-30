@@ -76,6 +76,46 @@ def update_user(user_id):
     return jsonify(user=user.public())
 
 
+@admin.post("/users/<int:user_id>/reset-password")
+@limiter.limit("20 per minute")
+@require_auth("admin")
+def reset_user_password(user_id):
+    body = json_body()
+
+    # Validate the new password
+    password = new_password(body)
+
+    # Find the account
+    user = db.session.get(User, user_id)
+
+    if not user:
+        abort(404, description="User not found.")
+
+    # Save the new password as a hash
+    user.password_hash = password_hasher.hash(password)
+    user.password_changed_at = utcnow()
+
+    # Invalidate existing sessions for this account
+    revoke_sessions(user_id)
+
+    db.session.commit()
+
+    return jsonify(message="Password reset successfully.")
+
+
+@admin.get("/users")
+@require_auth("admin")
+def list_users():
+    users = db.session.scalars(
+        select(User).order_by(
+            User.l_name,
+            User.f_name,
+            User.user_id,
+        )
+    )
+
+    return jsonify(users=[user.public() for user in users])
+
 @click.command("create-admin")
 @click.option("--email", prompt=True)
 @click.option("--first-name", prompt=True)
