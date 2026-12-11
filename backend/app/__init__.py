@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 from datetime import timedelta
 
 from dotenv import load_dotenv
@@ -16,6 +17,8 @@ limiter = Limiter(key_func=get_remote_address)
 def create_app(config=None):
     load_dotenv()
     app = Flask(__name__)
+    upload_folder = Path(app.root_path).parent / "uploads"
+    upload_folder.mkdir(parents=True, exist_ok=True)
     database_url = (config or {}).get("SQLALCHEMY_DATABASE_URI") or os.environ.get("DATABASE_URL")
     if not database_url:
         raise RuntimeError("Set DATABASE_URL before starting the backend.")
@@ -27,7 +30,8 @@ def create_app(config=None):
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
         SESSION_LIFETIME=timedelta(hours=hours),
         RATELIMIT_STORAGE_URI=os.environ.get("RATELIMIT_STORAGE_URI", "memory://"),
-        MAX_CONTENT_LENGTH=16 * 1024,
+        UPLOAD_FOLDER=str(upload_folder),
+        MAX_CONTENT_LENGTH=11 * 1024 * 1024,
     )
     if config:
         app.config.update(config)

@@ -31,3 +31,6 @@ dist/
 Thumbs.db
 Desktop.ini
 ~$*
+
+# Uploaded deviation images
+/backend/uploads/

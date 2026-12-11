@@ -1,6 +1,7 @@
 
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:file_picker/file_picker.dart'; 
 
 class ApiService {
   static const String baseUrl = 'http://127.0.0.1:5000';
@@ -164,6 +165,7 @@ class ApiService {
     int? concernTypeId,
     int? severityId,
     bool? overdue,
+    int? assignedTo,
   }) async {
     if (token == null) {
       throw Exception('Please log in first.');
@@ -198,6 +200,10 @@ class ApiService {
 
     if (overdue != null) {
       queryParameters['overdue'] = overdue.toString();
+    }
+
+    if (assignedTo != null) {
+      queryParameters['assigned_to'] = assignedTo.toString();
     }
 
     final uri = Uri.parse('$baseUrl/api/deviations')
@@ -246,6 +252,134 @@ class ApiService {
     }
   }
 
+  // Upload an image to a specific deviation
+  Future<Map<String, dynamic>> uploadDeviationImage({
+    required int deviationId,
+    required PlatformFile file,
+  }) async {
+    if (token == null) {
+      throw Exception('Please log in first.');
+    }
+
+    if (file.path == null) {
+      throw Exception('Could not access the selected image.');
+    }
+
+    final fileSize = await file.length();
+
+    if (fileSize == null) {
+      throw Exception('Could not determine the image file size.');
+    }
+
+    if (fileSize > 10 * 1024 * 1024) {
+      throw Exception('Image must be 10 MB or smaller.');
+    }
+
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/api/deviations/$deviationId/images'),
+    );
+
+    request.headers['Authorization'] = 'Bearer $token';
+
+    request.files.add(
+      await http.MultipartFile.fromPath(
+        'image',
+        file.path!,
+        filename: file.name,
+      ),
+    );
+
+    final streamedResponse = await request.send();
+    final response = await http.Response.fromStream(streamedResponse);
+
+    if (response.statusCode == 201) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      return data['image'] as Map<String, dynamic>;
+    }
+
+    throw Exception(
+      'Failed to upload image: ${response.statusCode} ${response.body}',
+    );
+  }
+
+  // Get images attached to a specific deviation
+  Future<List<dynamic>> getDeviationImages(int deviationId) async {
+    if (token == null) {
+      throw Exception('Please log in first.');
+    }
+
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/deviations/$deviationId/images'),
+      headers: {
+        'Authorization': 'Bearer $token',
+      },
+    );
+
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      return data['images'] as List<dynamic>;
+    }
+
+    throw Exception(
+      'Failed to load deviation images: ${response.statusCode} '
+      '${response.body}',
+    );
+  }
+  
+  // Get comments for a specific deviation
+  Future<List<dynamic>> getDeviationComments(int deviationId) async {
+    if (token == null) {
+      throw Exception('Please log in first.');
+    }
+
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/deviations/$deviationId/comments'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+    );
+
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body);
+      return data['comments'] as List<dynamic>;
+    }
+
+    throw Exception(
+      'Failed to load comments: ${response.body}',
+    );
+  }
+
+  // Add a comment to a specific deviation
+  Future<Map<String, dynamic>> addDeviationComment({
+  required int deviationId,
+  required String commentText,
+  }) async {
+  if (token == null) {
+    throw Exception('Please log in first.');
+  }
+
+  final response = await http.post(
+    Uri.parse('$baseUrl/api/deviations/$deviationId/comments'),
+    headers: {
+      'Authorization': 'Bearer $token',
+      'Content-Type': 'application/json',
+    },
+    body: jsonEncode({
+      'comment_text': commentText,
+    }),
+  );
+
+  if (response.statusCode == 201) {
+    final data = jsonDecode(response.body);
+    return data['comment'] as Map<String, dynamic>;
+  }
+
+  throw Exception(
+    'Failed to add comment: ${response.body}',
+  );
+  }
 
   // Update deviation status or assigned user
   Future<Map<String, dynamic>> updateDeviation(

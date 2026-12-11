@@ -1,4 +1,4 @@
-
+import 'package:file_picker/file_picker.dart'; 
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'login_page.dart';
@@ -72,6 +72,25 @@ class DashboardPage extends StatefulWidget {
 
 class _DashboardPageState extends State<DashboardPage> {
   int selectedIndex = 0;
+
+  int? selectedDeviationId;
+
+  int? selectedWorkerId;
+  String? selectedWorkerName; 
+  Future<Map<String, dynamic>>? workerDeviationsFuture;
+
+  Future<Map<String, dynamic>>? deviationDetailsFuture;
+
+  Future<List<dynamic>>? commentsFuture;
+
+  Future<List<dynamic>>? deviationImagesFuture;
+
+  bool isUploadingImage = false;
+
+  final TextEditingController commentController =
+    TextEditingController();
+
+  bool isPostingComment = false;
 
   late final ApiService apiService;
 
@@ -312,7 +331,9 @@ class _DashboardPageState extends State<DashboardPage> {
                     padding: const EdgeInsets.all(30),
                     child: switch (selectedIndex) {
                       0 => buildDashboard(),
-                      1 => buildDeviationsPage(),
+                      1 => selectedDeviationId == null
+                          ? buildDeviationsPage()
+                          : buildDeviationDetails(),
                       2 => buildAnalyticsPage(),
                       3 => buildSettingsPage(),
                       4 => buildUserManagementPage(),
@@ -664,6 +685,16 @@ class _DashboardPageState extends State<DashboardPage> {
                           color: Colors.white,
                           margin: const EdgeInsets.only(bottom: 12),
                           child: ListTile(
+                            onTap: () {
+                              final id = item['deviation_id'] as int;
+
+                              setState(() {
+                                selectedDeviationId = id;
+                                deviationDetailsFuture = apiService.getDeviationDetails(id);
+                                commentsFuture = apiService.getDeviationComments(id);
+                                deviationImagesFuture = apiService.getDeviationImages(id);
+                              });
+                            },
                             title: Text(
                               'Deviation #${item['deviation_id']}',
                               style: const TextStyle(
@@ -692,8 +723,426 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
+  // DEVIATION DETAILS PAGE
+  Widget buildDeviationDetails() {
+    return FutureBuilder<Map<String, dynamic>>(
+      future: deviationDetailsFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(
+            child: CircularProgressIndicator(),
+          );
+        }
+
+        if (snapshot.hasError) {
+          return Center(
+            child: Text(
+              'Failed to load deviation details: ${snapshot.error}',
+            ),
+          );
+        }
+
+        final data = snapshot.data!;
+
+        return SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // BACK BUTTON
+              TextButton.icon(
+                onPressed: () {
+                  setState(() {
+                    selectedDeviationId = null;
+                    deviationDetailsFuture = null;
+                    commentsFuture = null;
+                    deviationImagesFuture = null;
+                  });
+                },
+                icon: const Icon(Icons.arrow_back),
+                label: Text(
+                  selectedWorkerId != null
+                      ? 'Back to Worker Dashboard'
+                      : 'Back to Deviations',
+                ),
+              ),
+
+              const SizedBox(height: 20),
+
+              Text(
+                'Deviation #${data['deviation_id']}',
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+
+              const SizedBox(height: 20),
+
+              Card(
+                color: Colors.white,
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      buildDetailRow('Ship', data['ship']),
+                      buildDetailRow('Concern Type', data['concern_type']),
+                      buildDetailRow('Severity', data['severity']),
+                      buildDetailRow('Status', data['status']),
+                      buildDetailRow('Description', data['description']),
+                      buildDetailRow('Submitted By', data['submitted_by_name']),
+                      buildDetailRow('Assigned To', data['assigned_to_name']),
+                      buildDetailRow('Deadline', data['deadline']),
+                    ],
+                  ),
+                ),
+              ),
+              
+              // Attachments section
+              const SizedBox(height: 16),
+              buildDeviationImagesSection(),
+              const SizedBox(height: 16),
+
+              // COMMENTS SECTION
+              const SizedBox(height: 25),
+
+              const Text(
+                'Comments',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              FutureBuilder<List<dynamic>>(
+                future: commentsFuture,
+                builder: (context, commentSnapshot) {
+                  if (commentSnapshot.connectionState ==
+                      ConnectionState.waiting) {
+                    return const Center(
+                      child: CircularProgressIndicator(),
+                    );
+                  }
+
+                  if (commentSnapshot.hasError) {
+                    return Text(
+                      'Failed to load comments: ${commentSnapshot.error}',
+                    );
+                  }
+
+                  final comments = commentSnapshot.data ?? [];
+
+                  if (comments.isEmpty) {
+                    return const Text('No comments yet.');
+                  }
+
+                  return Column(
+                    children: comments.map((comment) {
+                      return Card(
+                        color: Colors.white,
+                        margin: const EdgeInsets.only(bottom: 10),
+                        child: ListTile(
+                          title: Text(
+                            comment['user_name'] ?? 'Unknown user',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const SizedBox(height: 6),
+                              Text(comment['comment_text'] ?? ''),
+                              const SizedBox(height: 6),
+                              Text(
+                                comment['created_at'] ?? '',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.grey,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  );
+                },
+              ),
+
+              // ADD A NEW COMMENT
+              const SizedBox(height: 20),
+
+              TextField(
+                controller: commentController,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  hintText: 'Write a comment...',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  filled: true,
+                  fillColor: Colors.white,
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              Align(
+                alignment: Alignment.centerRight,
+                child: ElevatedButton.icon(
+                  onPressed: isPostingComment ? null : submitComment,
+                  icon: isPostingComment
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.send),
+                  label: const Text('Post Comment'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF16805A),
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ),
+
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  // SUBMIT COMMENT
+  Future<void> submitComment() async {
+    final text = commentController.text.trim();
+
+    if (text.isEmpty || selectedDeviationId == null) {
+      return;
+    }
+
+    setState(() {
+      isPostingComment = true;
+    });
+
+    try {
+      await apiService.addDeviationComment(
+        deviationId: selectedDeviationId!,
+        commentText: text,
+      );
+
+      if (!mounted) return;
+
+      commentController.clear();
+
+      setState(() {
+        commentsFuture = apiService.getDeviationComments(
+          selectedDeviationId!,
+        );
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Comment posted successfully!'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to post comment: $e'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isPostingComment = false;
+        });
+      }
+    }
+  }
+
+  // the image upload function
+  Future<void> pickAndUploadImage() async {
+    if (selectedDeviationId == null || isUploadingImage) return;
+
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['jpg', 'jpeg', 'png', 'webp'],
+      );
+
+      if (files.isEmpty) return;
+
+      final file = files.first;
+
+      setState(() {
+        isUploadingImage = true;
+      });
+
+      final deviationId = selectedDeviationId!;
+
+      await apiService.uploadDeviationImage(
+        deviationId: deviationId,
+        file: file,
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        deviationImagesFuture = apiService.getDeviationImages(deviationId);
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Image uploaded successfully!'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to upload image: $e'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isUploadingImage = false;
+        });
+      }
+    }
+  }
+
+  // the image attachments section
+  Widget buildDeviationImagesSection() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Attachments',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                ElevatedButton.icon(
+                  onPressed: isUploadingImage ? null : pickAndUploadImage,
+                  icon: isUploadingImage
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : const Icon(Icons.add_photo_alternate),
+                  label: Text(
+                    isUploadingImage ? 'Uploading...' : 'Add Image',
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            FutureBuilder<List<dynamic>>(
+              future: deviationImagesFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(
+                    child: CircularProgressIndicator(),
+                  );
+                }
+
+                if (snapshot.hasError) {
+                  return Text('Failed to load images: ${snapshot.error}');
+                }
+
+                final images = snapshot.data ?? [];
+
+                if (images.isEmpty) {
+                  return const Text('No images attached yet.');
+                }
+
+                return Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: images.map<Widget>((image) {
+                    final imageId = image['image_id'];
+
+                    return ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.network(
+                        '${ApiService.baseUrl}/api/images/$imageId',
+                        width: 140,
+                        height: 110,
+                        fit: BoxFit.cover,
+                        headers: {
+                          'Authorization': 'Bearer ${widget.token}',
+                        },
+                        errorBuilder: (context, error, stackTrace) {
+                          return Container(
+                            width: 140,
+                            height: 110,
+                            color: Colors.grey.shade200,
+                            child: const Icon(Icons.broken_image),
+                          );
+                        },
+                      ),
+                    );
+                  }).toList(),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // DETAIL ROW
+  Widget buildDetailRow(String label, dynamic value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontWeight: FontWeight.bold,
+              color: Colors.grey,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(value?.toString() ?? 'Not available'),
+        ],
+      ),
+    );
+  }
+
   // ANALYTICS PAGE
   Widget buildAnalyticsPage() {
+    // Show deviation details first
+    if (selectedDeviationId != null) {
+      return buildDeviationDetails();
+    }
+
+    // Otherwise show the selected worker dashboard
+    if (selectedWorkerId != null) {
+      return buildWorkerDashboard();
+    }
+
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -731,6 +1180,184 @@ class _DashboardPageState extends State<DashboardPage> {
           // DEVIATIONS BY ASSIGNEE
           buildAssigneeCard(),
         ],
+      ),
+    );
+  }
+
+  // WORKER DASHBOARD
+  Widget buildWorkerDashboard() {
+    return FutureBuilder<Map<String, dynamic>>(
+      future: workerDeviationsFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        if (snapshot.hasError) {
+          return Center(
+            child: Text('Error loading worker tasks: ${snapshot.error}'),
+          );
+        }
+
+        if (!snapshot.hasData) {
+          return const Center(child: Text('No data available.'));
+        }
+
+        final response = snapshot.data!;
+        final items = response['items'] as List<dynamic>;
+        final total = response['total'] as int? ?? items.length;
+
+        final open = items.where((item) =>
+            item['status'] == 'Open').length;
+
+        final inProgress = items.where((item) =>
+            item['status'] == 'In Progress').length;
+
+        final closed = items.where((item) =>
+            item['status'] == 'Closed').length;
+
+        final today = DateTime.now();
+        final todayDate = DateTime(today.year, today.month, today.day);
+
+        final overdue = items.where((item) {
+          if (item['status'] == 'Closed' || item['deadline'] == null) {
+            return false;
+          }
+
+          final deadline = DateTime.tryParse(
+            item['deadline'].toString(),
+          );
+
+          if (deadline == null) return false;
+
+          final deadlineDate = DateTime(
+            deadline.year,
+            deadline.month,
+            deadline.day,
+          );
+
+          return deadlineDate.isBefore(todayDate);
+        }).length;
+
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              OutlinedButton.icon(
+                onPressed: () {
+                  setState(() {
+                    selectedWorkerId = null;
+                    selectedWorkerName = null;
+                    workerDeviationsFuture = null;
+                  });
+                },
+                icon: const Icon(Icons.arrow_back),
+                label: const Text('Back to Analytics'),
+              ),
+
+              const SizedBox(height: 16),
+
+              Text(
+                '${selectedWorkerName ?? 'Worker'} Dashboard',
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+
+              const SizedBox(height: 20),
+
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  _workerKpiCard('Total Assigned', total, Icons.assignment),
+                  _workerKpiCard('Open', open, Icons.pending_actions),
+                  _workerKpiCard('In Progress', inProgress, Icons.sync),
+                  _workerKpiCard('Closed', closed, Icons.check_circle),
+                  _workerKpiCard('Overdue', overdue, Icons.warning),
+                ],
+              ),
+
+              const SizedBox(height: 24),
+
+              const Text(
+                'Assigned Deviations',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              if (items.isEmpty)
+                const Text('This worker has no assigned deviations.')
+              else
+                ...items.map((item) {
+                  return Card(
+                    child: ListTile(
+                      onTap: () {
+                        final id = item['deviation_id'] as int;
+
+                        setState(() {
+                          selectedDeviationId = id;
+                          deviationDetailsFuture =
+                              apiService.getDeviationDetails(id);
+                          commentsFuture =
+                              apiService.getDeviationComments(id);
+                          deviationImagesFuture =
+                              apiService.getDeviationImages(id);
+                      });
+                    },
+
+                      title: Text(
+                        item['description']?.toString() ??
+                            'No description',
+                      ),
+                      subtitle: Text(
+                        'Status: ${item['status'] ?? 'Unknown'}\n'
+                        'Deadline: ${item['deadline'] ?? 'Not set'}',
+                      ),
+                      isThreeLine: true,
+                      trailing: Text(
+                        '#${item['deviation_id']}',
+                      ),
+                    ),
+                  );
+                }),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  // the KPI card helper for buildWorkerDashboard
+  Widget _workerKpiCard(String title, int value, IconData icon) {
+    return SizedBox(
+      width: 170,
+      height: 130,
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 26, color: const Color(0xFF16805A)),
+              const SizedBox(height: 8),
+              Text(
+                value.toString(),
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              Text(title),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -968,24 +1595,51 @@ class _DashboardPageState extends State<DashboardPage> {
           },
         );
 
+
         return buildChartCard(
           'Deviations by Assigned User',
           Column(
             children: items.map((item) {
               final name = item['assigned_to_name'] as String;
               final count = item['count'] as int;
+              final userId = item['assigned_to'] as int?;
+
 
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Row(
                   children: [
                     Expanded(
-                      flex: 3,
-                      child: Text(
-                        name,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
+                          flex: 3,
+                          child: InkWell(
+                            onTap: userId == null
+                                ? null
+                                : () {
+                                    setState(() {
+                                      selectedWorkerId = userId;
+                                      selectedWorkerName = name;
+                                      workerDeviationsFuture = apiService.getDeviations(
+                                        page: 1,
+                                        pageSize: 100,
+                                        assignedTo: userId,
+                                      );
+                                    });
+                                  },
+                            child: Text(
+                              name,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: userId == null
+                                    ? Colors.black
+                                    : const Color(0xFF16805A),
+                                fontWeight: FontWeight.w600,
+                                decoration: userId == null
+                                    ? TextDecoration.none
+                                    : TextDecoration.underline,
+                              ),
+                            ),
+                          ),
+                        ),
                     Expanded(
                       flex: 5,
                       child: LinearProgressIndicator(
