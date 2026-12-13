@@ -114,7 +114,7 @@ dashboard-project/                                # Project root
 │       └── Metrics Specification.pdf             # Duplicate metrics specification PDF
 ├── docs/                                         # Architecture and presentation documents
 │   ├── images/                                   # Documentation images
-│   │   └── system-architecture.png               # Proposed system architecture diagram
+│   │   └── final-architecture.jpeg               # Final system architecture diagram
 │   └── presentations/                            # Presentation slides
 │       └── dashboard_specs.pptx                  # Dashboard specifications presentation
 ├── .gitignore                                    # Files and folders excluded from Git
@@ -173,9 +173,11 @@ user, and time period. Local AI assistance may provide summaries of recurring
 issues and patterns. AI results should be presented for user review and should
 not automatically modify deviation records.
 
-## Proposed system architecture
+## System architecture
 
-![Proposed system architecture showing a Flutter desktop client, a Flask REST API, and connections to storage, SharePoint, and local AI analysis](docs/images/system-architecture.png)
+![S4M system architecture showing the Flutter desktop client, Flask REST API, and PostgreSQL database](docs/images/final-architecture.jpeg)
+
+### Initial integration proposal
 
 | Component | Proposed responsibility |
 | --- | --- |
@@ -189,7 +191,7 @@ In this design, Flutter communicates with the backend rather than connecting
 directly to the database or SharePoint. Structured API requests and responses
 use JSON; images and documents may require separate file-transfer handling.
 
-### Storage and deployment decisions
+#### Storage and deployment decisions
 
 - **Database choice:** PostgreSQL and MongoDB are alternatives to evaluate, not
   two databases that must both be implemented. A separate database may not be
